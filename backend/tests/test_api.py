@@ -1,6 +1,7 @@
 """HTTP tests for the project and resolution workflow."""
 
 from __future__ import annotations
+import secrets
 
 import json
 import sqlite3
@@ -19,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[2]
 def client(tmp_path):
     app = create_app(str(tmp_path / "cobalt.sqlite"))
     with TestClient(app) as test_client:
+        test_client.cookies["oidc_token"] = f"oidc.{secrets.token_urlsafe(64)}"
         yield test_client
 
 
