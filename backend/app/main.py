@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes import router
+from app.api.auth_router import router as auth_router
 from app.core.db import default_database_path, init_db
 from app.core.version import product_version
 
@@ -29,6 +30,13 @@ def create_app(database_path: str | None = None) -> FastAPI:
         allow_headers=["Content-Type"],
     )
     app.include_router(router)
+    app.include_router(auth_router, prefix="/auth", tags=["OIDC"])
+    # Make oidc_optional_user available as a route dependency via request state
+    @app.middleware("http")
+    async def set_oidc_user_middleware(request: Request, call_next):
+        # Minimal: just pass through; oidc_optional_user will read cookies
+        response = await call_next(request)
+        return response
     return app
 
 

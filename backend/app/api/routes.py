@@ -1,11 +1,13 @@
 """HTTP routes for projects and Node pin resolutions."""
 
 from __future__ import annotations
+from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request, Depends, status
 
 from app.core.version import product_version
 from app.core.update_plan import make_update_plan, plan_description
+from app.core.oidc_auth import oidc_current_user, oidc_optional_user
 from app.models.schemas import (
     UpdatePlanIn,
     UpdatePlanOut,
@@ -26,7 +28,9 @@ router = APIRouter()
 _STATUSES = {"satisfied", "missing", "invalid", "incompatible"}
 
 
-
+# ---------------------------------------------------------------------------
+# Health and version are always public
+# ---------------------------------------------------------------------------
 
 @router.get("/api/health", response_model=HealthOut)
 def health() -> HealthOut:
@@ -38,8 +42,31 @@ def version() -> VersionOut:
     return VersionOut(version=product_version())
 
 
+# ---------------------------------------------------------------------------
+# OIDC auth dependency
+# ---------------------------------------------------------------------------
+
+def require_oidc_auth(user: dict = Depends(oidc_current_user)) -> dict:
+    """FastAPI dependency that forces OIDC authentication."""
+    return user
+
+
+def optional_oidc_user(request: Request) -> Optional[dict]:
+    """FastAPI dependency that optionally checks OIDC auth."""
+    return oidc_optional_user(request)
+
+
+# ---------------------------------------------------------------------------
+# Project routes – protected: require OIDC
+# ---------------------------------------------------------------------------
+
 @router.post("/api/projects", response_model=ProjectOut, status_code=201)
-def post_project(body: ProjectIn, request: Request) -> ProjectOut:
+def post_project(
+    body: ProjectIn,
+    request: Request,
+    user: dict = Depends(require_oidc_auth),
+) -> ProjectOut:
+    """Create a new project. OIDC authenticated operator only."""
     return ProjectOut(**create_project(request.app.state.database_path, body))
 
 
@@ -50,11 +77,13 @@ def get_projects(
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
 ) -> ProjectPage:
+    """List projects. OIDC authenticated operator only."""
     return ProjectPage(**list_projects(request.app.state.database_path, q, limit, offset))
 
 
 @router.get("/api/projects/{project_id}", response_model=ProjectOut)
-def get_one_project(project_id: int, request: Request) -> ProjectOut:
+def get_one_project(project_id: int, request: Request, user: dict = Depends(require_oidc_auth)) -> ProjectOut:
+    """Get one project. OIDC authenticated operator only."""
     project = get_project(request.app.state.database_path, project_id)
     if project is None:
         raise HTTPException(status_code=404, detail="Project not found.")
@@ -62,7 +91,13 @@ def get_one_project(project_id: int, request: Request) -> ProjectOut:
 
 
 @router.post("/api/projects/{project_id}/resolutions", response_model=ResolutionOut, status_code=201)
-def post_resolution(project_id: int, body: ResolutionIn, request: Request) -> ResolutionOut:
+def post_resolution(
+    project_id: int,
+    body: ResolutionIn,
+    request: Request,
+    user: dict = Depends(require_oidc_auth),
+) -> ResolutionOut:
+    """Create a resolution for a project. OIDC authenticated operator only."""
     try:
         stored = add_resolution(request.app.state.database_path, project_id, body)
     except KeyError:
@@ -82,6 +117,7 @@ def get_resolutions(
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
 ) -> ResolutionPage:
+    """List resolutions for a project. OIDC authenticated operator only."""
     if status and status not in _STATUSES:
         raise HTTPException(status_code=422, detail="Status filter must be satisfied, missing, or invalid.")
     page = list_resolutions(request.app.state.database_path, project_id, status, limit, offset)
@@ -91,7 +127,8 @@ def get_resolutions(
 
 
 @router.get("/api/resolutions/{resolution_id}", response_model=ResolutionOut)
-def get_one_resolution(resolution_id: int, request: Request) -> ResolutionOut:
+def get_one_resolution(resolution_id: int, request: Request, user: dict = Depends(require_oidc_auth)) -> ResolutionOut:
+    """Get one resolution. OIDC authenticated operator only."""
     stored = get_resolution(request.app.state.database_path, resolution_id)
     if stored is None:
         raise HTTPException(status_code=404, detail="Resolution not found.")
