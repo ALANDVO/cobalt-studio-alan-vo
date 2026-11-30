@@ -277,3 +277,13 @@ def test_binary_info_not_provided_returns_satisfied():
     assert result.matched == "20.11.1"
     assert result.caller_exit_code == 0
     assert result.matched == "20.11.1"
+
+
+def test_caret_with_omitted_components_spans_the_wildcard_range():
+    # ^0 means >=0.0.0 <1.0.0 and ^0.0 means >=0.0.0 <0.1.0; omitted parts are wildcards.
+    caret_major = resolve(node_version="^0", installed=installed("0.1.0", "0.2.5", "1.0.0"))
+    assert caret_major.status == "satisfied"
+    assert caret_major.matched == "0.2.5"
+    caret_minor = resolve(node_version="^0.0", installed=installed("0.0.1", "0.0.9", "0.1.0"))
+    assert caret_minor.status == "satisfied"
+    assert caret_minor.matched == "0.0.9"
