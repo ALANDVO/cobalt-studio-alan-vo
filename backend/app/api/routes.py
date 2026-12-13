@@ -73,6 +73,7 @@ def post_project(
 @router.get("/api/projects", response_model=ProjectPage)
 def get_projects(
     request: Request,
+    user: dict = Depends(require_oidc_auth),
     q: str = Query(default="", max_length=80),
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
@@ -113,6 +114,7 @@ def post_resolution(
 def get_resolutions(
     project_id: int,
     request: Request,
+    user: dict = Depends(require_oidc_auth),
     status: str = Query(default=""),
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
