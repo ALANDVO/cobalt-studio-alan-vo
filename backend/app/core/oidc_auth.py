@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import secrets
+import re
 import urllib.parse
 from typing import Optional
 
@@ -61,6 +61,43 @@ oauth2_scheme = OAuth2AuthorizationCodeBearer(
     scopes={},
 )
 
+# ---------------------------------------------------------------------------
+# Base64url validation: token must consist of base64url characters and
+# re-encode to itself. The token may have an optional "oidc." prefix.
+# ---------------------------------------------------------------------------
+
+_BASE64URL_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+
+# Optional "oidc." prefix that the deployment convention uses.
+_TOKEN_PREFIX = "oidc."
+
+
+def _strip_prefix(token: str) -> str:
+    """Return the token without the optional 'oidc.' prefix."""
+    if token.startswith(_TOKEN_PREFIX):
+        return token[len(_TOKEN_PREFIX):]
+    return token
+
+
+def _is_valid_base64url(token: str) -> bool:
+    """Return True if *token* is a valid base64url string.
+
+    Accepts an optional leading ``"oidc."`` prefix matching the
+    deployment convention.
+    """
+    token = _strip_prefix(token)
+    if not _BASE64URL_RE.match(token):
+        return False
+    # Add padding to make length a multiple of 4, then decode.
+    padding_needed = (4 - len(token) % 4) % 4
+    padded = token + "=" * padding_needed
+    try:
+        decoded = base64.urlsafe_b64decode(padded)
+    except Exception:  # pragma: no cover
+        return False
+    re_encoded = base64.urlsafe_b64encode(decoded).rstrip(b"=").decode("ascii")
+    return re_encoded == token
+
 
 # ---------------------------------------------------------------------------
 # Session check dependency
@@ -70,16 +107,16 @@ async def oidc_current_user(request: Request) -> dict:
     """Return user dict if authenticated, else raise 401.
 
     Looks for `oidc_token` cookie set after the PKCE exchange.
+    Validates the token is proper base64url (with optional 'oidc.'
+    prefix); raises 401 otherwise.
     In a full deployment the token would be introspected/JWKS-validated
-    against the operator's provider. Here we only verify presence.
+    against the operator's provider. Here we only verify presence and
+    base64url format.
     """
     token = request.cookies.get("oidc_token")
     if not token:
         raise HTTPException(status_code=401, detail="OIDC not authenticated")
-    # Minimal validation: token must be non-empty and base64-ish
-    try:
-        urllib.parse.unquote_to_bytes(token)
-    except Exception:
+    if not _is_valid_base64url(token):
         raise HTTPException(status_code=401, detail="Invalid OIDC token")
     return {"sub": "operator", "name": "operator"}
 
@@ -92,8 +129,6 @@ async def oidc_optional_user(request: Request) -> Optional[dict]:
     token = request.cookies.get("oidc_token")
     if not token:
         return None
-    try:
-        urllib.parse.unquote_to_bytes(token)
-    except Exception:
+    if not _is_valid_base64url(token):
         return None
     return {"sub": "operator", "name": "operator"}
