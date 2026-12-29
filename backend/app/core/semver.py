@@ -283,8 +283,14 @@ def _bare(partial: Partial) -> Predicate:
 
 def _caret(partial: Partial) -> Predicate:
     lower = partial.padded()
-    if lower.major > 0:
+    if partial.minor_omitted:
+        # ^0 with no minor is a wildcard minor: >=0.0.0 <1.0.0.
         upper = Version(lower.major + 1, 0, 0)
+    elif lower.major > 0:
+        upper = Version(lower.major + 1, 0, 0)
+    elif partial.patch_omitted or partial.wild_patch:
+        # ^0.0 with no patch is a wildcard patch: >=0.0.0 <0.1.0.
+        upper = Version(0, lower.minor + 1, 0)
     elif lower.minor > 0:
         upper = Version(0, lower.minor + 1, 0)
     else:
