@@ -55,7 +55,7 @@ Acceptance:
 
 ### oidc-access — Require OIDC login for project data
 
-Status: planned
+Status: done
 
 Acceptance:
 - Unauthenticated calls to project and resolution routes are rejected.

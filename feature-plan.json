@@ -77,7 +77,7 @@
     {
       "id": "oidc-access",
       "title": "Require OIDC login for project data",
-      "status": "planned",
+      "status": "done",
       "acceptance": [
         "Unauthenticated calls to project and resolution routes are rejected.",
         "A viewer cannot create projects or resolutions, and an operator can.",
