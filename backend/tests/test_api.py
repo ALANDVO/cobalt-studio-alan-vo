@@ -257,3 +257,31 @@ def test_resolution_with_compatible_binary_returns_satisfied_status(client: Test
         assert data["binary_info"] is not None
         assert "20.11.1" in data["binary_info"]
         assert data["binary_info"]["20.11.1"]["compatible"] is True
+
+def test_unauthenticated_access_rejected(client: TestClient):
+    """Unauthenticated calls to project and resolution routes return 401."""
+    # Ensure no oidc_token cookie is set (start clean)
+    client.cookies.clear()
+    
+    # Project routes should reject unauthenticated access
+    resp = client.get("/api/projects")
+    assert resp.status_code == 401, f"Expected 401, got {resp.status_code}: {resp.text}"
+    
+    resp = client.post("/api/projects", json={"name": "test", "purpose": "test"})
+    assert resp.status_code == 401, f"Expected 401, got {resp.status_code}: {resp.text}"
+    
+    resp = client.get("/api/projects/99")
+    assert resp.status_code == 401, f"Expected 401, got {resp.status_code}: {resp.text}"
+    
+    # Resolution routes should reject unauthenticated access
+    resp = client.get("/api/resolutions/1")
+    assert resp.status_code == 401, f"Expected 401, got {resp.status_code}: {resp.text}"
+    
+    resp = client.post("/api/projects/99/resolutions", json={"node_version": "20"})
+    assert resp.status_code == 401, f"Expected 401, got {resp.status_code}: {resp.text}"
+    
+    resp = client.get("/api/projects/99/resolutions")
+    assert resp.status_code == 401, f"Expected 401, got {resp.status_code}: {resp.text}"
+    
+    resp = client.get("/api/resolutions/99")
+    assert resp.status_code == 401, f"Expected 401, got {resp.status_code}: {resp.text}"
